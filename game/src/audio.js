@@ -110,6 +110,13 @@ export function createAudio() {
       tone(1318, 0.07, 0.4, 'sine', 0.18);
       if (centre) { tone(1760, 0.14, 0.55, 'sine', 0.2); tone(2637, 0.21, 0.6, 'triangle', 0.14); }
     },
+    /** Rising glissando as the thermal takes her. */
+    thermal() {
+      if (!ensure()) return;
+      [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.5, 'sine', 0.13));
+    },
+    /** Soft hiss of spray off the floats. */
+    skim() { if (ensure()) noiseBurst(0.5, 2400, 0.12); },
     splash() { if (ensure()) noiseBurst(0.7, 900, 0.4); },
     touchdown() { if (ensure()) { noiseBurst(0.25, 500, 0.3); tone(196, 0, 0.3, 'triangle', 0.16); } },
     crash() { if (ensure()) { noiseBurst(0.9, 320, 0.55); tone(65, 0, 0.8, 'sine', 0.4); } },

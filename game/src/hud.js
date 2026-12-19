@@ -1,9 +1,10 @@
 // The flight HUD: speed and altitude tapes, a compass strip, score / rings /
-// timer, a live island minimap, round steam-gauges with lit faces, a target
-// arrow to the next ring, and the banner/message lines. Everything a pilot
-// (and a screenshot) needs to read the flight at a glance.
+// timer, a live island minimap with the thermal columns marked, round
+// steam-gauges with lit faces, a target arrow to the next ring, thermal-lift
+// and water-skim indicators, and the banner/message lines. Slim panels, so
+// the golden-hour scene stays the picture and the instruments stay readable.
 
-import { COURSE, ISLAND, PALETTE, RINGS } from './config.js';
+import { COURSE, ISLAND, PALETTE, RINGS, THERMALS } from './config.js';
 import { distanceToNext, nextRing, relativeBearing } from './flight.js';
 import { heightAt } from './terrain.js';
 import { clamp } from './random.js';
@@ -61,7 +62,7 @@ export function createHud(canvas) {
     const w = ctx.measureText(str).width + 26;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - size * 0.82, w, size * 1.64, size * 0.82);
-    ctx.fillStyle = 'rgba(4,20,36,0.88)';
+    ctx.fillStyle = 'rgba(30,18,40,0.88)';
     ctx.fill();
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1.8;
@@ -70,15 +71,15 @@ export function createHud(canvas) {
   }
 
   function drawCompass(W, run) {
-    const w = Math.min(430, W * 0.4);
+    const w = Math.min(400, W * 0.38);
     const x = W / 2 - w / 2;
-    const y = 14;
-    panel(x, y, w, 44);
+    const y = 12;
+    panel(x, y, w, 40);
     const heading = headingDegrees(run);
     const pxPerDeg = w / 110;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 3, y + 3, w - 6, 38, 9);
+    ctx.roundRect(x + 3, y + 3, w - 6, 34, 9);
     ctx.clip();
     for (let deg = -60; deg <= 60; deg += 5) {
       const world = ((Math.round((heading + deg) / 5) * 5) % 360 + 360) % 360;
@@ -89,58 +90,59 @@ export function createHud(canvas) {
       ctx.strokeStyle = major ? PALETTE.accent : PALETTE.hudDim;
       ctx.lineWidth = major ? 2.4 : 1.4;
       ctx.beginPath();
-      ctx.moveTo(sx, y + 30);
-      ctx.lineTo(sx, y + (major ? 16 : 22));
+      ctx.moveTo(sx, y + 28);
+      ctx.lineTo(sx, y + (major ? 15 : 21));
       ctx.stroke();
-      if (major) text(COMPASS_POINTS[world / 45], sx, y + 10.5, 13, PALETTE.accent, 'center', 800);
-      else if (world % 30 === 0) text(String(world / 10).padStart(2, '0'), sx, y + 11, 10.5, PALETTE.hudDim, 'center', 600);
+      if (major) text(COMPASS_POINTS[world / 45], sx, y + 10, 13, PALETTE.accent, 'center', 800);
+      else if (world % 30 === 0) text(String(world / 10).padStart(2, '0'), sx, y + 10.5, 10.5, PALETTE.hudDim, 'center', 600);
     }
     ctx.restore();
     // Centre caret + digital heading.
     ctx.beginPath();
-    ctx.moveTo(W / 2 - 8, y + 44);
-    ctx.lineTo(W / 2 + 8, y + 44);
-    ctx.lineTo(W / 2, y + 55);
+    ctx.moveTo(W / 2 - 8, y + 40);
+    ctx.lineTo(W / 2 + 8, y + 40);
+    ctx.lineTo(W / 2, y + 51);
     ctx.closePath();
     ctx.fillStyle = PALETTE.accent;
     ctx.fill();
     ctx.beginPath();
-    ctx.roundRect(x + w - 72, y + 8, 64, 28, 7);
-    ctx.fillStyle = 'rgba(4,20,36,0.92)';
+    ctx.roundRect(x + w - 72, y + 6, 64, 28, 7);
+    ctx.fillStyle = 'rgba(26,16,44,0.92)';
     ctx.fill();
     ctx.strokeStyle = PALETTE.accent;
     ctx.lineWidth = 1.6;
     ctx.stroke();
-    text(`${String(Math.round(heading)).padStart(3, '0')}°`, x + w - 40, y + 23, 16, '#ffffff', 'center', 800);
+    text(`${String(Math.round(heading)).padStart(3, '0')}°`, x + w - 40, y + 21, 16, '#ffffff', 'center', 800);
   }
 
   function drawScoreBlock(run) {
-    panel(16, 14, 252, 96);
-    text('SCORE', 32, 34, 13, PALETTE.hudDim, 'left', 800);
-    text(run.score.toLocaleString('en-US'), 32, 62, 34, '#ffffff', 'left', 800);
+    panel(14, 12, 236, 84);
+    text('SCORE', 29, 31, 13, PALETTE.hudDim, 'left', 800);
+    text(run.score.toLocaleString('en-US'), 29, 57, 33, '#ffffff', 'left', 800);
     if (run.combo > 1) {
-      text(`COMBO ×${run.combo}`, 150, 36, 16, PALETTE.accent, 'left', 800);
+      text(`COMBO ×${run.combo}`, 142, 33, 16, PALETTE.accent, 'left', 800);
       // Combo fuse bar.
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.fillRect(150, 48, 100, 6);
+      ctx.fillRect(142, 45, 94, 6);
       ctx.fillStyle = PALETTE.accent;
-      ctx.fillRect(150, 48, 100 * clamp(run.comboTimer / COURSE.comboWindow, 0, 1), 6);
+      ctx.fillRect(142, 45, 94 * clamp(run.comboTimer / COURSE.comboWindow, 0, 1), 6);
     }
-    text(`CENTRE HITS ${run.centreHits}`, 32, 92, 13, PALETTE.hudDim, 'left', 700);
+    text(`CENTRE HITS ${run.centreHits} · THERMALS ${run.thermalsRidden.length}/${THERMALS.length}`,
+      29, 83, 12.5, PALETTE.hudDim, 'left', 700);
   }
 
   function drawProgressBlock(W, run) {
-    const x = W - 268;
-    panel(x, 14, 252, 96);
-    text('RINGS', x + 16, 34, 13, PALETTE.hudDim, 'left', 800);
-    text(`${run.ringsCleared} / ${RINGS.length}`, x + 16, 62, 34, '#ffffff', 'left', 800);
-    text('TIME', x + 150, 34, 13, PALETTE.hudDim, 'left', 800);
-    text(formatTime(run.time), x + 150, 62, 27, run.time > COURSE.parSeconds ? PALETTE.danger : '#ffffff', 'left', 800);
+    const x = W - 250;
+    panel(x, 12, 236, 84);
+    text('RINGS', x + 15, 31, 13, PALETTE.hudDim, 'left', 800);
+    text(`${run.ringsCleared} / ${RINGS.length}`, x + 15, 57, 33, '#ffffff', 'left', 800);
+    text('TIME', x + 138, 31, 13, PALETTE.hudDim, 'left', 800);
+    text(formatTime(run.time), x + 138, 57, 26, run.time > COURSE.parSeconds ? PALETTE.danger : '#ffffff', 'left', 800);
     // Ring pips.
     for (let i = 0; i < RINGS.length; i += 1) {
-      const px = x + 20 + i * 18.4;
+      const px = x + 19 + i * 17.6;
       ctx.beginPath();
-      ctx.arc(px, 93, 6.4, 0, Math.PI * 2);
+      ctx.arc(px, 83, 6.2, 0, Math.PI * 2);
       ctx.fillStyle = i < run.ringsCleared ? PALETTE.good : i === run.ringIndex ? PALETTE.ringNext : 'rgba(255,255,255,0.28)';
       ctx.fill();
       if (i === run.ringIndex) {
@@ -152,11 +154,11 @@ export function createHud(canvas) {
   }
 
   function drawTape(x, y, h, value, step, label, unit, colour) {
-    panel(x, y, 86, h);
+    panel(x, y, 76, h);
     const pxPerUnit = h / (step * 6);
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 3, y + 3, 80, h - 6, 9);
+    ctx.roundRect(x + 3, y + 3, 70, h - 6, 9);
     ctx.clip();
     const base = Math.round(value / step) * step;
     for (let v = base - step * 4; v <= base + step * 4; v += step) {
@@ -165,37 +167,37 @@ export function createHud(canvas) {
       ctx.strokeStyle = PALETTE.hudDim;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(x + 8, sy);
-      ctx.lineTo(x + 24, sy);
+      ctx.moveTo(x + 7, sy);
+      ctx.lineTo(x + 21, sy);
       ctx.stroke();
-      text(String(v), x + 30, sy, 14, PALETTE.hudInk, 'left', 700);
+      text(String(v), x + 26, sy, 13.5, PALETTE.hudInk, 'left', 700);
     }
     ctx.restore();
     // Current value window.
     ctx.beginPath();
-    ctx.roundRect(x + 6, y + h / 2 - 19, 74, 38, 8);
-    ctx.fillStyle = 'rgba(4,20,36,0.92)';
+    ctx.roundRect(x + 5, y + h / 2 - 19, 66, 38, 8);
+    ctx.fillStyle = 'rgba(26,16,44,0.92)';
     ctx.fill();
     ctx.strokeStyle = colour;
     ctx.lineWidth = 2;
     ctx.stroke();
-    text(String(Math.round(value)), x + 43, y + h / 2 - 2, 24, '#ffffff', 'center', 800);
-    text(unit, x + 43, y + h / 2 + 13.5, 10, colour, 'center', 800);
-    text(label, x + 43, y - 13, 12.5, '#ffffff', 'center', 800);
+    text(String(Math.round(value)), x + 38, y + h / 2 - 2, 23, '#ffffff', 'center', 800);
+    text(unit, x + 38, y + h / 2 + 13.5, 10, colour, 'center', 800);
+    text(label, x + 38, y - 13, 12.5, '#ffffff', 'center', 800);
   }
 
   function gauge(cx, cy, r, label, fraction, valueText, colour) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#0a2438';
+    ctx.fillStyle = '#1c1430';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(160,215,255,0.8)';
+    ctx.strokeStyle = 'rgba(255,190,120,0.85)';
     ctx.lineWidth = 2.4;
     ctx.stroke();
-    // Lit face gradient.
+    // Lamp-lit face gradient.
     const face = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
-    face.addColorStop(0, 'rgba(120,200,255,0.28)');
-    face.addColorStop(1, 'rgba(120,200,255,0)');
+    face.addColorStop(0, 'rgba(255,196,110,0.34)');
+    face.addColorStop(1, 'rgba(255,196,110,0)');
     ctx.beginPath();
     ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
     ctx.fillStyle = face;
@@ -234,9 +236,9 @@ export function createHud(canvas) {
     ctx.translate(cx, cy);
     ctx.rotate(-run.bank);
     const pitchPx = Math.sin(run.pitch) * r * 1.5;
-    ctx.fillStyle = '#3f9be0';
+    ctx.fillStyle = '#a04a7d';
     ctx.fillRect(-r * 1.6, -r * 1.6 + pitchPx, r * 3.2, r * 1.6);
-    ctx.fillStyle = '#7a5a36';
+    ctx.fillStyle = '#5d4030';
     ctx.fillRect(-r * 1.6, pitchPx, r * 3.2, r * 1.6);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 1.6, pitchPx - 1.4, r * 3.2, 2.8);
@@ -261,8 +263,8 @@ export function createHud(canvas) {
   }
 
   function drawInstruments(x, y, run, big = false) {
-    const r = big ? 58 : 46;
-    const gap = big ? 132 : 106;
+    const r = big ? 56 : 41;
+    const gap = big ? 128 : 96;
     const knots = run.speed * 1.944;
     const feet = run.pos.y * 3.281;
     gauge(x, y, r, 'AIRSPEED', knots / 220, `${Math.round(knots)}`, PALETTE.accent);
@@ -286,9 +288,9 @@ export function createHud(canvas) {
   }
 
   function drawMinimap(W, H, run, time) {
-    const r = 96;
-    const cx = W - r - 22;
-    const cy = H - r - 34;
+    const r = 84;
+    const cx = W - r - 20;
+    const cy = H - r - 30;
     ctx.beginPath();
     ctx.arc(cx, cy, r + 7, 0, Math.PI * 2);
     ctx.fillStyle = PALETTE.hudPanel;
@@ -300,7 +302,7 @@ export function createHud(canvas) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = '#176b9c';
+    ctx.fillStyle = '#173a63';
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     const scale = r / 3050;
     const map = (x, z) => ({ x: cx + x * scale, y: cy - z * scale });
@@ -312,9 +314,9 @@ export function createHud(canvas) {
       else ctx.lineTo(s.x, s.y);
     });
     ctx.closePath();
-    ctx.fillStyle = '#69b455';
+    ctx.fillStyle = '#3d7a44';
     ctx.fill();
-    ctx.strokeStyle = '#f0d9a0';
+    ctx.strokeStyle = '#e8be8a';
     ctx.lineWidth = 2;
     ctx.stroke();
     // Mount Cinder + town.
@@ -366,6 +368,22 @@ export function createHud(canvas) {
       ctx.fillStyle = i < run.ringsCleared ? PALETTE.good : i === run.ringIndex ? PALETTE.ringNext : 'rgba(255,255,255,0.85)';
       ctx.fill();
     });
+    // Thermal columns: gold spirals to aim for when you need height.
+    for (const thermal of THERMALS) {
+      const p = map(thermal.x, thermal.z);
+      ctx.strokeStyle = PALETTE.thermal;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i += 1) {
+        const a = (i / 20) * Math.PI * 4 + time * 2.4;
+        const rr = 1 + (i / 20) * 5.4;
+        const sx = p.x + Math.cos(a) * rr;
+        const sy = p.y + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
     // The plane.
     const plane = map(run.pos.x, run.pos.z);
     ctx.save();
@@ -435,10 +453,12 @@ export function createHud(canvas) {
       drawArrow(W, H, relativeBearing(run, ring.x, ring.z),
         `MISSED — TURN BACK · ${dist} m`, true, time);
     } else if (projected && projected.x > 70 && projected.x < W - 70 && projected.y > 90 && projected.y < H - 90) {
-      // Diamond marker + distance pill on the ring itself.
+      // Diamond marker + distance pill on the ring itself, nudged down
+      // out of the banner/message stack when the ring rides high.
       const bob = Math.sin(time * 4) * 3;
+      const markerY = Math.max(projected.y, run.bannerTimer > 0 ? 248 : 160);
       ctx.save();
-      ctx.translate(projected.x, projected.y - 58 + bob);
+      ctx.translate(projected.x, markerY - 46 + bob);
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = PALETTE.ringNext;
       ctx.fillRect(-8, -8, 16, 16);
@@ -446,7 +466,7 @@ export function createHud(canvas) {
       ctx.lineWidth = 2;
       ctx.strokeRect(-8, -8, 16, 16);
       ctx.restore();
-      pillText(`${dist} m`, projected.x, projected.y - 88 + bob, 18);
+      pillText(`${dist} m`, projected.x, markerY - 74 + bob, 18);
     } else {
       drawArrow(W, H, relativeBearing(run, ring.x, ring.z), `${ring.label.toUpperCase()} · ${dist} m`);
     }
@@ -479,37 +499,53 @@ export function createHud(canvas) {
       '#ffffff', emphasised ? PALETTE.danger : PALETTE.ringNext);
   }
 
-  function drawBanners(W, H, run, time) {
+  function drawBanners(W, H, run, time, camera) {
+    // Banner and message sit tight under the compass as one compact
+    // stack; the thermal label and distance pill live out in the world,
+    // so the centre column never grows past these two lines.
     if (run.bannerTimer > 0) {
       const alpha = clamp(run.bannerTimer / 0.5, 0, 1);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '800 30px system-ui, sans-serif';
-      const w = ctx.measureText(run.banner).width + 56;
-      panel(W / 2 - w / 2, 104, w, 50, 14);
-      text(run.banner, W / 2, 130, 30, PALETTE.ringNext, 'center', 800);
+      ctx.font = '800 27px system-ui, sans-serif';
+      const w = ctx.measureText(run.banner).width + 50;
+      panel(W / 2 - w / 2, 96, w, 44, 13);
+      text(run.banner, W / 2, 119, 27, PALETTE.ringNext, 'center', 800);
       ctx.restore();
     }
     if (run.messageTimer > 0) {
       const alpha = clamp(run.messageTimer / 0.5, 0, 1);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '700 19px system-ui, sans-serif';
-      const w = ctx.measureText(run.message).width + 44;
-      panel(W / 2 - w / 2, 166, w, 40, 12);
-      text(run.message, W / 2, 187, 19, '#ffffff', 'center', 700);
+      ctx.font = '700 17.5px system-ui, sans-serif';
+      const w = ctx.measureText(run.message).width + 40;
+      panel(W / 2 - w / 2, 148, w, 36, 11);
+      text(run.message, W / 2, 167, 17.5, '#ffffff', 'center', 700);
       ctx.restore();
     }
     // Stall warning.
     if (run.phase === 'flying' && run.speed < 34 && !run.landed && Math.floor(time * 3) % 2 === 0) {
       text('STALL — NOSE DOWN / ADD POWER', W / 2, H * 0.3, 26, PALETTE.danger, 'center', 800);
     }
+    // Thermal / skim state pill. Chase: bottom centre, below the plane
+    // and clear of the instrument panel and minimap. Cockpit: above the
+    // panel, left of the cowling — never across the gauges.
+    const pillX = camera === 'cockpit' ? W * 0.27 : W / 2;
+    const pillY = camera === 'cockpit' ? H - 190 : H - 54;
+    if (run.inThermal) {
+      pillText(`▲ THERMAL LIFT +${Math.round(run.thermalLift * 197)} FT/MIN`,
+        pillX, pillY, 17, '#ffe9b8', PALETTE.thermal);
+    } else if (run.skimming) {
+      pillText(run.skimScoreTotal >= COURSE.skimMaxScore
+        ? `≈ WATER SKIM · MAX +${COURSE.skimMaxScore}`
+        : '≈ WATER SKIM +60/S', pillX, pillY, 17, '#d8f4ff', '#7cc4ff');
+    }
     // Objective line under the compass.
     const ring = nextRing(run);
     const objective = ring
       ? `NEXT · ${ring.label.toUpperCase()}`
       : 'LAND AT SUNHAVEN STRIP OR THE BAY';
-    if (run.bannerTimer <= 0) text(objective, W / 2, 98, 14.5, 'rgba(255,255,255,0.92)', 'center', 800);
+    if (run.bannerTimer <= 0) text(objective, W / 2, 86, 14.5, 'rgba(255,243,224,0.94)', 'center', 800);
   }
 
   /** Draw the whole HUD. `view` is {camera, time}; projectWorld may be null. */
@@ -518,33 +554,32 @@ export function createHud(canvas) {
     drawCompass(W, run);
     drawScoreBlock(run);
     drawProgressBlock(W, run);
-    const tapeH = Math.min(300, H * 0.42);
-    // Keep both tapes clear of the minimap (top edge at H-233): the altitude
-    // tape's bottom labels used to slide underneath it.
-    const tapeY = Math.max(142, Math.min(H / 2 - tapeH / 2 + 30, H - 248 - tapeH));
-    drawTape(16, tapeY, tapeH, run.speed * 1.944, 20, 'SPEED', 'KNOTS', PALETTE.accent);
-    drawTape(W - 102, tapeY, tapeH, run.pos.y * 3.281, 200, 'ALTITUDE', 'FEET', PALETTE.good);
+    const tapeH = Math.min(258, H * 0.38);
+    // Keep both tapes clear of the minimap (top edge near H-205) and of the
+    // instrument panel below-left.
+    const tapeY = Math.max(136, Math.min(H / 2 - tapeH / 2 + 24, H - 224 - tapeH));
+    drawTape(14, tapeY, tapeH, run.speed * 1.944, 20, 'SPEED', 'KNOTS', PALETTE.accent);
+    drawTape(W - 90, tapeY, tapeH, run.pos.y * 3.281, 200, 'ALTITUDE', 'FEET', PALETTE.good);
     if (view.camera === 'cockpit') {
       // Full-width instrument panel along the bottom.
-      ctx.fillStyle = 'rgba(10,28,44,0.94)';
-      ctx.fillRect(0, H - 168, W, 168);
+      ctx.fillStyle = 'rgba(24,16,40,0.94)';
+      ctx.fillRect(0, H - 156, W, 156);
       ctx.fillStyle = PALETTE.accent;
-      ctx.fillRect(0, H - 168, W, 3);
-      drawInstruments(W / 2 - 198, H - 96, run, true);
-      text('SUNHAVEN SKIMMER · SK-12', 26, H - 140, 15, PALETTE.hudDim, 'left', 800);
-      text(`V/S ${run.verticalSpeed >= 0 ? '+' : ''}${Math.round(run.verticalSpeed * 197)} FT/MIN`, 26, H - 112, 15, '#ffffff', 'left', 700);
-      // Right-aligned clear of the minimap (its left edge is W-221), which
-      // used to cover these two lines.
-      text(`HDG ${String(Math.round(headingDegrees(run))).padStart(3, '0')}°`, W - 238, H - 140, 15, PALETTE.hudDim, 'right', 800);
+      ctx.fillRect(0, H - 156, W, 3);
+      drawInstruments(W / 2 - 192, H - 90, run, true);
+      text('SUNHAVEN SKIMMER · SK-12', 26, H - 130, 15, PALETTE.hudDim, 'left', 800);
+      text(`V/S ${run.verticalSpeed >= 0 ? '+' : ''}${Math.round(run.verticalSpeed * 197)} FT/MIN`, 26, H - 104, 15, '#ffffff', 'left', 700);
+      // Right-aligned clear of the minimap (its left edge is W-195).
+      text(`HDG ${String(Math.round(headingDegrees(run))).padStart(3, '0')}°`, W - 212, H - 130, 15, PALETTE.hudDim, 'right', 800);
       text(run.landed ? (run.landedOn === 'runway' ? 'ON THE STRIP' : 'ON THE WATER') : 'AIRBORNE',
-        W - 238, H - 112, 15, PALETTE.good, 'right', 700);
+        W - 212, H - 104, 15, PALETTE.good, 'right', 700);
     } else {
-      panel(16, H - 150, 442, 134, 16);
-      drawInstruments(72, H - 92, run, false);
+      panel(14, H - 132, 398, 118, 16);
+      drawInstruments(66, H - 82, run, false);
     }
     drawMinimap(W, H, run, time);
     drawTargetMarker(W, H, run, projectWorld, time);
-    drawBanners(W, H, run, time);
+    drawBanners(W, H, run, time, view.camera);
   }
 
   return { draw };

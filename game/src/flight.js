@@ -1,8 +1,10 @@
 // Flight model and race rules: throttle, bank-to-turn steering, the 12-ring
-// course with combo scoring, gentle water/runway touchdowns (she is a
-// seaplane), terrain crashes, and the final landing that ends the run.
+// course with combo scoring, thermal columns that carry you up for free,
+// a water-skim bonus for flying low over the bay, gentle water/runway
+// touchdowns (she is a seaplane), terrain crashes, and the final landing
+// that ends the run.
 
-import { COURSE, FLIGHT, RINGS, START } from './config.js';
+import { COURSE, FLIGHT, RINGS, START, THERMALS } from './config.js';
 import { heightAt, onRunway } from './terrain.js';
 import { clamp, wrapAngle } from './random.js';
 
@@ -27,6 +29,16 @@ export function createRun() {
     bestCombo: 0,
     centreHits: 0,
     topSpeed: 0,
+    inThermal: false,      // inside a thermal column right now
+    thermalLift: 0,        // current lift in m/s (HUD + audio read this)
+    thermalGrace: 0,       // seconds of exit grace left (boundary hysteresis)
+    thermalCooldown: 0,    // seconds before a re-entry may announce itself
+    thermalsRidden: [],    // labels of columns already paid their bonus
+    skimTime: 0,           // seconds spent skimming the water this run
+    skimming: false,       // low over the bay right now
+    skimScoreFrac: 0,      // fractional skim points not yet banked
+    skimScoreTotal: 0,     // skim points banked this run (capped, see config)
+    skimMessageTimer: 0,
     message: '',
     messageTimer: 0,
     banner: '',
@@ -35,7 +47,7 @@ export function createRun() {
     landedOn: '',
     crashReason: '',
     finishStats: null,
-    events: [],            // 'ring' | 'centre' | 'crash' | 'splash' | 'touchdown' | 'finish' | 'stall'
+    events: [],            // 'ring' | 'centre' | 'thermal' | 'skim' | 'crash' | 'splash' | 'touchdown' | 'finish' | 'stall'
     prevRingSide: null,
     missedTimer: 0,        // >0 just after flying past a ring without threading it
     smoke: [],             // wingtip trail particles {x,y,z,age}
@@ -50,7 +62,7 @@ export function startRun(run) {
   const fresh = createRun();
   Object.assign(run, fresh);
   run.phase = PHASE.FLYING;
-  say(run, 'Through the gold rings — 12 to clear, then land at Sunhaven Strip', 4.5);
+  say(run, 'Through the gold rings — ride the golden thermals for free lift, then land at Sunhaven Strip', 4.5);
   banner(run, 'RING 1 · SOUTH APPROACH');
 }
 
@@ -77,6 +89,25 @@ export function distanceToNext(run) {
 /** Bearing (rad) from the plane to a world point, relative to the nose. */
 export function relativeBearing(run, x, z) {
   return wrapAngle(Math.atan2(x - run.pos.x, z - run.pos.z) - run.heading);
+}
+
+/**
+ * Thermal lift at the plane's position: the strongest column whose spiral
+ * the plane is inside, fading with distance from the core and with altitude
+ * near the column top. Returns {lift, thermal} or null in still air.
+ */
+export function thermalLiftAt(pos) {
+  let best = null;
+  for (const thermal of THERMALS) {
+    if (pos.y > thermal.top) continue;
+    const dist = Math.hypot(pos.x - thermal.x, pos.z - thermal.z);
+    if (dist > thermal.radius) continue;
+    const core = 1 - (dist / thermal.radius) ** 2;
+    const ceilingFade = clamp((thermal.top - pos.y) / 140, 0, 1);
+    const lift = thermal.strength * core * ceilingFade;
+    if (lift > 1.2 && (!best || lift > best.lift)) best = { lift, thermal };
+  }
+  return best;
 }
 
 function addScore(run, points, label) {
@@ -160,6 +191,9 @@ function spawnRingBurst(run, ring, centre) {
 }
 
 function finishRun(run, where) {
+  run.skimming = false;
+  run.inThermal = false;
+  run.thermalLift = 0;
   const timeBonus = Math.max(0, Math.round((COURSE.parSeconds - run.time) * 22));
   run.score += COURSE.landingBonus + timeBonus;
   run.phase = PHASE.FINISHED;
@@ -174,10 +208,14 @@ function finishRun(run, where) {
     time: run.time, score: run.score,
     rings: run.ringsCleared, centreHits: run.centreHits,
     bestCombo: run.bestCombo, topSpeedKnots: Math.round(run.topSpeed * 1.944),
+    thermals: run.thermalsRidden.length, skimSeconds: run.skimTime,
   };
 }
 
 function crash(run, reason) {
+  run.skimming = false;
+  run.inThermal = false;
+  run.thermalLift = 0;
   run.phase = PHASE.CRASHED;
   run.crashReason = reason;
   run.shake = 1;
@@ -233,6 +271,12 @@ export function updateFlight(run, controls, dt) {
   if (run.speed < 34 && !run.landed) run.events.push('stall');
 
   if (run.landed) {
+    // On the surface the airborne state flags must not linger: no skim
+    // points, no thermal lift, no stale HUD pill while she rolls/floats.
+    run.skimming = false;
+    run.inThermal = false;
+    run.thermalLift = 0;
+    run.thermalGrace = 0;
     // Rolling / skimming: steering is gentle, throttle lifts her off again.
     run.pitch *= Math.pow(0.02, dt);
     run.bank *= Math.pow(0.02, dt);
@@ -250,10 +294,76 @@ export function updateFlight(run, controls, dt) {
     return;
   }
 
-  run.verticalSpeed = Math.sin(run.pitch) * run.speed - (run.speed < 36 ? (36 - run.speed) * 0.55 : 0);
+  // --- Thermal columns: rising golden air carries her up for free. ---
+  // Hysteresis on the boundary: clipping the edge of a column must not
+  // flicker the lift, the HUD pill and the chime on and off every frame.
+  // Leaving starts a short grace in which the lift decays smoothly;
+  // re-entering inside the cooldown applies lift silently, no re-announce.
+  const thermalNow = thermalLiftAt(run.pos);
+  run.thermalCooldown = Math.max(0, run.thermalCooldown - dt);
+  if (thermalNow) {
+    run.thermalLift = thermalNow.lift;
+    run.thermalGrace = 0.9;
+    if (!run.inThermal && run.thermalCooldown === 0) {
+      run.events.push('thermal');
+      if (!run.thermalsRidden.includes(thermalNow.thermal.label)) {
+        run.thermalsRidden.push(thermalNow.thermal.label);
+        addScore(run, COURSE.thermalBonus, `THERMAL LIFT · ${thermalNow.thermal.label.toUpperCase()}`);
+      } else {
+        say(run, `THERMAL LIFT · ${thermalNow.thermal.label.toUpperCase()}`, 2);
+      }
+    }
+    run.inThermal = true;
+  } else if (run.inThermal) {
+    run.thermalGrace -= dt;
+    run.thermalLift *= Math.pow(0.015, dt); // ease out, do not snap off
+    if (run.thermalGrace <= 0) {
+      run.inThermal = false;
+      run.thermalLift = 0;
+      run.thermalCooldown = 1.4;
+    }
+  } else {
+    run.thermalLift = 0;
+  }
+  // Riding the column also feeds a little speed: climb without the bleed.
+  if (thermalNow) run.speed = clamp(run.speed + thermalNow.lift * 0.16 * dt, 14, FLIGHT.maxSpeed);
+
+  run.verticalSpeed = Math.sin(run.pitch) * run.speed - (run.speed < 36 ? (36 - run.speed) * 0.55 : 0)
+    + run.thermalLift;
   run.pos.x += Math.sin(run.heading) * Math.cos(run.pitch) * run.speed * dt;
   run.pos.z += Math.cos(run.heading) * Math.cos(run.pitch) * run.speed * dt;
   run.pos.y += run.verticalSpeed * dt;
+
+  // --- Water skim: floats nearly touching the bay at speed pays by the
+  // second, and throws up a rooster tail of spray. ---
+  run.skimMessageTimer = Math.max(0, run.skimMessageTimer - dt);
+  const overWater = heightAt(run.pos.x, run.pos.z) <= 0.5;
+  run.skimming = overWater && run.pos.y < 15 && run.speed > 42;
+  if (run.skimming) {
+    run.skimTime += dt;
+    // Points bank only up to the per-run cap; the spray and the fun are
+    // uncapped, the farming is not.
+    if (run.skimScoreTotal < COURSE.skimMaxScore) {
+      run.skimScoreFrac += COURSE.skimPointsPerSecond * dt;
+      const whole = Math.min(
+        Math.floor(run.skimScoreFrac),
+        COURSE.skimMaxScore - run.skimScoreTotal,
+      );
+      if (whole > 0) {
+        run.score += whole;
+        run.skimScoreTotal += whole;
+        run.skimScoreFrac -= whole;
+      }
+    }
+    spawnSpray(run, 2);
+    if (run.skimMessageTimer === 0) {
+      say(run, run.skimScoreTotal >= COURSE.skimMaxScore
+        ? 'WATER SKIM — bonus maxed, back to the rings'
+        : 'WATER SKIM — hold her low for bonus points', 2.2);
+      run.events.push('skim');
+      run.skimMessageTimer = 6;
+    }
+  }
   if (run.pos.y > FLIGHT.ceiling) { run.pos.y = FLIGHT.ceiling; run.pitch = Math.min(run.pitch, 0); }
 
   // Wingtip smoke trail while boosting or pulling hard through a turn.
@@ -283,6 +393,9 @@ export function updateFlight(run, controls, dt) {
     const onWater = groundHere <= 0.5;
     if (gentle && (onStrip || onWater)) {
       run.pos.y = surfaceY + 3.2;
+      run.skimming = false;
+      run.inThermal = false;
+      run.thermalLift = 0;
       run.landed = true;
       run.landedOn = onStrip ? 'runway' : 'water';
       run.events.push(onStrip ? 'touchdown' : 'splash');

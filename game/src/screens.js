@@ -11,9 +11,9 @@ export function createScreens(canvas) {
   function panel(x, y, w, h, radius = 20) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, radius);
-    ctx.fillStyle = 'rgba(7, 30, 52, 0.86)';
+    ctx.fillStyle = 'rgba(28, 18, 46, 0.86)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(150, 215, 255, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 190, 120, 0.65)';
     ctx.lineWidth = 1.8;
     ctx.stroke();
   }
@@ -71,17 +71,21 @@ export function createScreens(canvas) {
     sunBadge(x + 84, y + 88, 46);
     text('SUNHAVEN', x + 148, y + 66, 54, '#ffffff', 'left', 800);
     text('SKIMMER', x + 148, y + 118, 54, PALETTE.accent, 'left', 800);
-    text('Twelve gold rings around one bright island — then land her.', x + 40, y + 172, 18.5, PALETTE.hudInk, 'left', 600);
+    text('Twelve gold rings at golden hour — then land her before dark.', x + 40, y + 172, 18.5, PALETTE.hudInk, 'left', 600);
     const lines = [
       ['✈', 'Thread each gold ring — centre hits multiply the score'],
-      ['◎', 'Mouse steers · W/S climb & dive · Shift boost · C camera'],
+      ['▲', 'Ride the golden thermal spirals for free lift and bonus'],
+      ['≈', 'Skim low over the bay, floats nearly touching, for points'],
       ['⚓', 'She floats: gentle splashdowns are landings'],
-      ['★', 'Clear all 12, land at Sunhaven Strip, earn the grade'],
     ];
     lines.forEach(([icon, line], i) => {
       text(icon, x + 52, y + 222 + i * 40, 21, PALETTE.ringNext, 'center', 800);
       text(line, x + 82, y + 222 + i * 40, 17, '#eaf6ff', 'left', 600);
     });
+    // One line of controls on the card itself: a first-time pilot should
+    // not need the help screen to get airborne.
+    text('Mouse steers · W/S climb & dive · +/− throttle · Shift boost · C camera',
+      x + w / 2, y + 372, 15.5, PALETTE.hudDim, 'center', 700);
     const pulse = 0.82 + Math.sin(time * 3.4) * 0.18;
     ctx.save();
     ctx.globalAlpha = pulse;
@@ -133,7 +137,7 @@ export function createScreens(canvas) {
     const stats = run.finishStats;
     if (!stats) return;
     const w = 600;
-    const h = 520;
+    const h = 584;
     const x = W / 2 - w / 2;
     const y = H / 2 - h / 2;
     ctx.fillStyle = 'rgba(4, 18, 34, 0.30)';
@@ -149,6 +153,8 @@ export function createScreens(canvas) {
       ['Rings cleared', `${stats.rings} / 12`, '#ffffff'],
       ['Centre hits', String(stats.centreHits), '#ffffff'],
       ['Best combo', `×${stats.bestCombo}`, '#ffffff'],
+      ['Thermals ridden', `${stats.thermals} / 6`, PALETTE.thermal],
+      ['Water skim', `${stats.skimSeconds.toFixed(1)} s`, '#7cc4ff'],
       ['Top speed', `${stats.topSpeedKnots} knots`, '#ffffff'],
     ];
     rows.forEach(([label, value, colour], i) => {

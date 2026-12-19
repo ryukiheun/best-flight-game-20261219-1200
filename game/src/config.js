@@ -1,4 +1,6 @@
 // Sunhaven Skimmer — shared constants: island layout, course, flight envelope, palette.
+// Golden hour over the harbour: the whole game is lit by one low sun in the
+// west-north-west, so every colour below is chosen for that light.
 // World units are metres. x = east, z = north, y = up. Heading 0 faces north (+z).
 
 export const ISLAND = {
@@ -32,7 +34,29 @@ export const COURSE = {
   ringBaseScore: 500,
   centreBonus: 400,
   landingBonus: 2500,
+  thermalBonus: 150,     // first ride of each thermal column
+  skimPointsPerSecond: 60, // low over the water, floats nearly touching
+  skimMaxScore: 900,     // skim points banked per run, so circling the bay
+                         // cannot outscore threading the rings
 };
+
+// The low sun, west-north-west over Mount Cinder. Renderer, terrain shading
+// and the sea-glitter path all read this one direction.
+export const SUN = { x: -0.8, y: 0.13, z: 0.45 };
+
+// Thermal columns: visible spirals of rising golden air over the sun-warmed
+// town roofs, the harbour, the river bend and the Cinder slopes. Fly into
+// one and it carries you up — free altitude and speed, no throttle needed —
+// and the first ride of each column pays a bonus. `top` is where the lift
+// fades out; `strength` is peak lift in m/s at the core.
+export const THERMALS = [
+  { x: 1500, z: -1180, radius: 130, top: 560, strength: 17, label: 'Harbour Thermal' },
+  { x: 1020, z: -330, radius: 120, top: 600, strength: 18, label: 'Rooftop Thermal' },
+  { x: 1240, z: 640, radius: 125, top: 640, strength: 18, label: 'Riverbend Thermal' },
+  { x: 560, z: 1120, radius: 135, top: 780, strength: 20, label: 'Cinder Thermal' },
+  { x: -1380, z: 1180, radius: 130, top: 860, strength: 20, label: 'Peak Thermal' },
+  { x: -980, z: -640, radius: 120, top: 560, strength: 16, label: 'Pine Flats Thermal' },
+];
 
 // The 12-ring tour of the island: sea approach, coast, river valley, town,
 // lighthouse, mountain saddle, wind farm, harbour, then home to the strip.
@@ -55,22 +79,27 @@ export const RINGS = [
 export const START = { x: 180, z: -2620, y: 175, heading: 0.12, speed: 60 };
 
 export const PALETTE = {
-  skyTop: '#2e7fd9',
-  skyMid: '#79b8ec',
-  skyHorizon: '#dff2fb',
-  sun: '#fff3c4',
-  waterDeep: '#14608f',
-  waterShallow: '#2fa3c7',
-  hudInk: '#eaf6ff',
-  hudDim: '#9fd0ee',
-  hudPanel: 'rgba(8, 32, 54, 0.74)',
-  hudEdge: 'rgba(140, 210, 255, 0.55)',
+  // Dusk sky: indigo overhead, magenta mid-band, molten orange at the horizon.
+  skyTop: '#232a5e',
+  skyUpper: '#4b3a7d',
+  skyMid: '#a04a7d',
+  skyLow: '#e86a4e',
+  skyHorizon: '#ffb347',
+  sun: '#fff0b8',
+  sunCore: '#fffbe8',
+  waterDeep: '#123a63',
+  waterShallow: '#1d6a8a',
+  hudInk: '#fff3e0',
+  hudDim: '#f0c9a0',
+  hudPanel: 'rgba(26, 16, 44, 0.72)',
+  hudEdge: 'rgba(255, 178, 102, 0.55)',
   accent: '#ffb02e',
   good: '#53e0a0',
   danger: '#ff5d5d',
   ringNext: '#ffd23e',
-  ringLater: 'rgba(120, 220, 255, 0.75)',
+  ringLater: 'rgba(150, 220, 255, 0.8)',
   ringDone: 'rgba(83, 224, 160, 0.55)',
+  thermal: '#ffd98a',
 };
 
 export const KEYS_HELP = [

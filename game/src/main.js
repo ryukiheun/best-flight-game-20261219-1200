@@ -1,6 +1,6 @@
 // Sunhaven Skimmer — entry point. Wires the world, flight model, renderer,
 // HUD, screens, input and synthesised audio into one requestAnimationFrame
-// loop. ?shot=cover|cockpit|windfarm|runway renders a fixed mid-flight scene
+// loop. ?shot=cover|cockpit|saddle|runway renders a fixed mid-flight scene
 // (the screenshot frames); otherwise the title orbits the island until the
 // player takes off.
 
@@ -94,6 +94,8 @@ function handleEvents(dt) {
   for (const event of run.events.splice(0)) {
     if (event === 'ring') audio.ring(false);
     else if (event === 'centre') audio.ring(true);
+    else if (event === 'thermal') audio.thermal();
+    else if (event === 'skim') audio.skim();
     else if (event === 'splash') audio.splash();
     else if (event === 'touchdown') audio.touchdown();
     else if (event === 'crash') { audio.crash(); announce(`Crashed. ${run.crashReason}`); }

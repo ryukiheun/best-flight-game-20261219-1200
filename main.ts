@@ -2,11 +2,14 @@
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. The game is a seaplane ring-race over one
-// bright island: 12 gold rings past the harbour, lighthouse, wind farm and Mount Cinder, then a
-// landing on Sunhaven Strip or a splashdown in the bay. Chase and cockpit cameras, full flight
-// HUD, synthesised WebAudio. Screenshots: 1-cover (banking over Sunhaven toward ring 4),
-// 2-cockpit (lit gauges toward Lighthouse Point), 3-windfarm (turbines below Mount Cinder), 4-runway (final approach).
+// judge reads, with the vendored make.fun library. The game is a seaplane ring-race at golden
+// hour: skim the bay into the harbour mouth, then 12 gold rings past Sunhaven's rooftops,
+// lighthouse, wind farm and Mount Cinder, golden thermal spirals to ride for free lift, a
+// capped water-skim bonus low over the bay, then a landing on Sunhaven Strip or a splashdown
+// in the bay. Chase and cockpit cameras, slim full flight HUD, synthesised WebAudio.
+// Screenshots: 1-cover (water-skim into the harbour mouth, spray astern, ring 3 and sunset
+// ahead), 2-cockpit (lamp-lit gauges toward Lighthouse Point), 3-saddle (inside the Cinder
+// Thermal riding its lift toward ring 7), 4-runway (final approach to the lit strip).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

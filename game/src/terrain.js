@@ -91,7 +91,8 @@ export function slopeAt(x, z) {
   return Math.sqrt(dx * dx + dz * dz) / (2 * e);
 }
 
-const FIELD_COLORS = ['#7ec850', '#a8d94e', '#e8cf6a', '#5fb84a', '#c9e26b', '#8fd45e'];
+// Dusk fields: amber wheat and deep green pasture under the low sun.
+const FIELD_COLORS = ['#4d8a3d', '#c99a3f', '#7fae3e', '#3d7a44', '#d9b04c', '#5d9440'];
 
 /**
  * Flat-shaded colour for one terrain cell. `cellX/cellZ` are grid indices so
@@ -99,40 +100,54 @@ const FIELD_COLORS = ['#7ec850', '#a8d94e', '#e8cf6a', '#5fb84a', '#c9e26b', '#8
  */
 export function terrainColor(x, z, h, slope, cellX, cellZ, shade, time) {
   let rgb;
-  if (h < -14) rgb = [18, 88, 138];                        // deep water
-  else if (h < -2) rgb = [34, 138, 184];                   // shallow water
-  else if (h < 3.5) rgb = [47, 176, 199];                  // coral shelf
-  else if (h < 9) rgb = [240, 217, 160];                   // beach sand
-  else if (slope > 1.7) rgb = [158, 136, 110];            // cliff rock
-  else if (h > 400) rgb = [244, 248, 252];                 // snow cap
-  else if (h > 315) rgb = [146, 138, 130];                 // bare summit rock
-  else if (h > 215) rgb = [96, 138, 84];                   // high pasture
-  else if (h > 120) rgb = [62, 150, 74];                   // pine forest floor
+  if (h < -14) rgb = [16, 52, 96];                         // deep dusk water
+  else if (h < -2) rgb = [24, 92, 128];                    // shallow water
+  else if (h < 3.5) rgb = [38, 128, 140];                  // coral shelf
+  else if (h < 9) rgb = [232, 190, 138];                   // beach sand, sun-warmed
+  else if (slope > 1.7) rgb = [140, 104, 92];              // cliff rock in evening light
+  else if (h > 400) rgb = [255, 214, 196];                 // snow cap catching alpenglow
+  else if (h > 315) rgb = [128, 104, 104];                 // bare summit rock, mauve in shade
+  else if (h > 215) rgb = [74, 112, 66];                   // high pasture
+  else if (h > 120) rgb = [42, 102, 56];                   // pine forest floor
   else {
     // Lowland patchwork: fields, meadows and the odd ploughed plot.
     const pick = hash2(Math.floor(cellX / 3), Math.floor(cellZ / 3));
     const hex = FIELD_COLORS[Math.floor(pick * FIELD_COLORS.length)];
     rgb = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
     const townDist = Math.sqrt((x - ISLAND.town.x) ** 2 + (z - ISLAND.town.z) ** 2);
-    if (townDist < ISLAND.town.radius) rgb = [196, 188, 168];   // town ground
+    if (townDist < ISLAND.town.radius) rgb = [168, 148, 128];   // town ground
   }
-  // River water glints brighter than the sea.
-  if (h >= 3.5 && h < 12 && distanceToRiver(x, z) < 46) rgb = [64, 186, 214];
-  // Animated sparkle on water cells.
+  // River water mirrors the sunset sky.
+  if (h >= 3.5 && h < 12 && distanceToRiver(x, z) < 46) rgb = [196, 110, 84];
+  // Animated sparkle on water cells: most glints are pale, some catch the
+  // sun and flash copper.
   let sparkle = 1;
   if (h < 3.5) {
     const tw = hash2(cellX * 7 + Math.floor(time * 2), cellZ * 7);
-    sparkle = tw > 0.93 ? 1.22 : 0.97 + tw * 0.06;
+    if (tw > 0.965) rgb = [255, 166, 84];
+    else if (tw > 0.9) rgb = [120, 190, 214];
+    sparkle = 0.95 + tw * 0.1;
   }
-  const f = shade * sparkle;
-  return [Math.min(255, rgb[0] * f), Math.min(255, rgb[1] * f), Math.min(255, rgb[2] * f)];
+  return [
+    Math.min(255, rgb[0] * shade[0] * sparkle),
+    Math.min(255, rgb[1] * shade[1] * sparkle),
+    Math.min(255, rgb[2] * shade[2] * sparkle),
+  ];
 }
 
-/** Sun-facing shade for a cell from its height gradient (sun from the south-east). */
+/**
+ * Sun-facing shade for a cell from its height gradient. The sun sits low in
+ * the west-north-west (SUN in config.js), so west faces glow amber and east
+ * faces fall into blue-mauve shadow: strong raking light, long contrast.
+ * Returns [r, g, b] multipliers — shadow is tinted, not just darker.
+ */
 export function cellShade(hEast, hWest, hNorth, hSouth, cell) {
   const nx = (hEast - hWest) / (2 * cell);
   const nz = (hNorth - hSouth) / (2 * cell);
-  // Light direction points from the south-east, fairly high.
-  const dot = (-nx * 0.55 + nz * 0.35 + 1) / Math.sqrt(nx * nx + nz * nz + 1);
-  return clamp(0.74 + dot * 0.34, 0.68, 1.08);
+  // Surface normal (-nx, 1, -nz) against the low WNW sun direction.
+  const dot = (nx * 0.8 - nz * 0.45 + 0.32) / Math.sqrt(nx * nx + nz * nz + 1);
+  const lit = clamp(0.5 + dot * 0.85, 0.34, 1.22);
+  // Warm the lit side, cool the shadow side.
+  const warm = clamp(dot, 0, 1);
+  return [lit * (0.92 + warm * 0.22), lit * (0.94 + warm * 0.06), lit * (1.1 - warm * 0.24)];
 }

@@ -6,9 +6,9 @@ import { ISLAND } from './config.js';
 import { heightAt, onRunway, slopeAt } from './terrain.js';
 import { makeRng } from './random.js';
 
-const ROOFS = ['#e4572e', '#d94f30', '#f2a03d', '#c94c4c', '#e8873a', '#b8542f'];
-const WALLS = ['#fff6e8', '#ffe9c9', '#f7e3c3', '#ffffff', '#fdeeda', '#ffe3b3'];
-const TREE_GREENS = ['#1e7a3c', '#27924a', '#176b34', '#2fa355', '#3d9950'];
+const ROOFS = ['#c94a28', '#b83f26', '#d98a34', '#b04040', '#cc7430', '#9c4626'];
+const WALLS = ['#f7e8d2', '#f2d9b8', '#ecd2ae', '#fbf2e2', '#f3dfc2', '#eed0a2'];
+const TREE_GREENS = ['#14532e', '#1a6338', '#0f4526', '#1f7040', '#2a7a44'];
 
 function buildTown(rng) {
   const houses = [];
@@ -28,6 +28,7 @@ function buildTown(rng) {
       rot: Math.floor(rng() * 4) * (Math.PI / 2) + (rng() - 0.5) * 0.24,
       wall: WALLS[Math.floor(rng() * WALLS.length)],
       roof: ROOFS[Math.floor(rng() * ROOFS.length)],
+      litSeed: rng(),   // which windows are lit for the evening
     });
   }
   // The church tower and the harbour warehouse anchor the skyline.
@@ -72,8 +73,9 @@ function buildBoats(rng) {
   const boats = [];
   const spots = [
     [ISLAND.harbor.x, ISLAND.harbor.z], [ISLAND.harbor.x + 190, ISLAND.harbor.z - 160],
-    [ISLAND.harbor.x - 260, ISLAND.harbor.z + 120], [900, -2050], [-1500, -1150],
-    [2150, 620], [-2050, 480], [320, 2380],
+    [ISLAND.harbor.x - 260, ISLAND.harbor.z + 120], [ISLAND.harbor.x + 420, ISLAND.harbor.z - 420],
+    [ISLAND.harbor.x - 80, ISLAND.harbor.z - 520], [1420, -1680], [900, -2050], [-1500, -1150],
+    [2150, 620], [-2050, 480], [320, 2380], [1980, -420],
   ];
   for (const [x, z] of spots) {
     boats.push({
@@ -86,17 +88,32 @@ function buildBoats(rng) {
   return boats;
 }
 
+/** Channel buoys guiding boats (and low seaplanes) into Sunhaven harbour. */
+function buildBuoys() {
+  const buoys = [];
+  // Two rows flanking the approach channel, red to port, green to starboard.
+  for (let i = 0; i < 6; i += 1) {
+    const t = i / 5;
+    const cx = 2050 - t * 430;
+    const cz = -1620 + t * 640;
+    buoys.push({ x: cx - 95, z: cz - 40, colour: '#e23b2e', phase: i * 0.9 });
+    buoys.push({ x: cx + 95, z: cz + 40, colour: '#2ee66b', phase: i * 0.9 + 0.45 });
+  }
+  return buoys;
+}
+
 function buildClouds(rng) {
   const clouds = [];
   for (let i = 0; i < 46; i += 1) {
     const puffs = [];
     const n = 4 + Math.floor(rng() * 4);
     for (let p = 0; p < n; p += 1) {
-      puffs.push({ dx: (p - n / 2) * 52 + (rng() - 0.5) * 40, dy: (rng() - 0.5) * 22, r: 44 + rng() * 52 });
+      // Wide, flat banks: puffs spread along x, barely stacked in y.
+      puffs.push({ dx: (p - n / 2) * 92 + (rng() - 0.5) * 44, dy: (rng() - 0.5) * 12, r: 34 + rng() * 38 });
     }
     clouds.push({
       x: (rng() * 2 - 1) * 3300, z: (rng() * 2 - 1) * 3300,
-      y: 640 + rng() * 340, puffs, drift: 3 + rng() * 4,
+      y: 720 + rng() * 340, puffs, drift: 3 + rng() * 4,
     });
   }
   return clouds;
@@ -133,6 +150,7 @@ export function buildWorld(seed = 20261219) {
     trees: buildForest(rng),
     turbines: buildWindFarm(rng),
     boats: buildBoats(rng),
+    buoys: buildBuoys(),
     clouds: buildClouds(rng),
     flocks: buildBirds(rng),
     lighthouse,
