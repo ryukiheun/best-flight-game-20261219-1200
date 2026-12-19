@@ -1,0 +1,280 @@
+// Flight model and race rules: throttle, bank-to-turn steering, the 12-ring
+// course with combo scoring, gentle water/runway touchdowns (she is a
+// seaplane), terrain crashes, and the final landing that ends the run.
+
+import { COURSE, FLIGHT, RINGS, START } from './config.js';
+import { heightAt, onRunway } from './terrain.js';
+import { clamp, wrapAngle } from './random.js';
+
+export const PHASE = { TITLE: 'title', FLYING: 'flying', PAUSED: 'paused', FINISHED: 'finished', CRASHED: 'crashed' };
+
+export function createRun() {
+  return {
+    phase: PHASE.TITLE,
+    pos: { x: START.x, y: START.y, z: START.z },
+    heading: START.heading,
+    pitch: 0,
+    bank: 0,
+    speed: START.speed,
+    throttle: 0.72,
+    verticalSpeed: 0,
+    ringIndex: 0,
+    ringsCleared: 0,
+    score: 0,
+    combo: 0,
+    comboTimer: 0,
+    time: 0,
+    bestCombo: 0,
+    centreHits: 0,
+    topSpeed: 0,
+    message: '',
+    messageTimer: 0,
+    banner: '',
+    bannerTimer: 0,
+    landed: false,
+    landedOn: '',
+    crashReason: '',
+    finishStats: null,
+    events: [],            // 'ring' | 'centre' | 'crash' | 'splash' | 'touchdown' | 'finish' | 'stall'
+    prevRingSide: null,
+    smoke: [],             // wingtip trail particles {x,y,z,age}
+    spray: [],             // water spray particles
+    shake: 0,
+  };
+}
+
+export function startRun(run) {
+  const fresh = createRun();
+  Object.assign(run, fresh);
+  run.phase = PHASE.FLYING;
+  say(run, 'Through the gold rings — 12 to clear, then land at Sunhaven Strip', 4.5);
+  banner(run, 'RING 1 · SOUTH APPROACH');
+}
+
+export function say(run, text, seconds = 3) {
+  run.message = text;
+  run.messageTimer = seconds;
+}
+
+export function banner(run, text) {
+  run.banner = text;
+  run.bannerTimer = 2.6;
+}
+
+export function nextRing(run) {
+  return run.ringIndex < RINGS.length ? RINGS[run.ringIndex] : null;
+}
+
+export function distanceToNext(run) {
+  const ring = nextRing(run);
+  if (!ring) return 0;
+  return Math.hypot(ring.x - run.pos.x, ring.y - run.pos.y, ring.z - run.pos.z);
+}
+
+/** Bearing (rad) from the plane to a world point, relative to the nose. */
+export function relativeBearing(run, x, z) {
+  return wrapAngle(Math.atan2(x - run.pos.x, z - run.pos.z) - run.heading);
+}
+
+function addScore(run, points, label) {
+  run.score += points;
+  say(run, `${label}  +${points.toLocaleString('en-US')}`, 2.4);
+}
+
+function clearRing(run, offsetRatio) {
+  const ring = RINGS[run.ringIndex];
+  run.ringsCleared += 1;
+  run.combo = run.comboTimer > 0 ? run.combo + 1 : 1;
+  run.bestCombo = Math.max(run.bestCombo, run.combo);
+  run.comboTimer = COURSE.comboWindow;
+  const centre = offsetRatio < 0.32;
+  if (centre) run.centreHits += 1;
+  const speedBonus = Math.round(Math.max(0, run.speed - 55) * 6);
+  const points = Math.round(
+    (COURSE.ringBaseScore + (centre ? COURSE.centreBonus : 0) + speedBonus) *
+      (1 + (run.combo - 1) * 0.25),
+  );
+  addScore(run, points, centre ? `CENTRE HIT · ${ring.label}` : `RING CLEAR · ${ring.label}`);
+  run.events.push(centre ? 'centre' : 'ring');
+  run.ringIndex += 1;
+  run.prevRingSide = null;
+  const next = nextRing(run);
+  if (next) banner(run, `RING ${run.ringIndex + 1} · ${next.label.toUpperCase()}`);
+  else {
+    banner(run, 'COURSE CLEAR — LAND AT SUNHAVEN STRIP');
+    say(run, 'All 12 rings clear! Put her down gently on the strip (or the bay) to finish', 5);
+  }
+}
+
+function checkRingPass(run) {
+  const ring = nextRing(run);
+  if (!ring) return;
+  // Signed distance to the ring's plane, along the direction it faces.
+  const nx = Math.sin(ring.face);
+  const nz = Math.cos(ring.face);
+  const side = (run.pos.x - ring.x) * nx + (run.pos.z - ring.z) * nz;
+  if (run.prevRingSide !== null && run.prevRingSide < 0 && side >= 0) {
+    // Lateral offset inside the ring plane at the crossing.
+    const rx = Math.cos(ring.face);
+    const rz = -Math.sin(ring.face);
+    const lateral = (run.pos.x - ring.x) * rx + (run.pos.z - ring.z) * rz;
+    const vertical = run.pos.y - ring.y;
+    const offset = Math.hypot(lateral, vertical);
+    if (offset <= COURSE.ringRadius) clearRing(run, offset / COURSE.ringRadius);
+    else if (offset <= COURSE.ringRadius * 1.7) say(run, 'So close — thread the gold ring itself', 2.2);
+  }
+  run.prevRingSide = side;
+}
+
+function finishRun(run, where) {
+  const timeBonus = Math.max(0, Math.round((COURSE.parSeconds - run.time) * 22));
+  run.score += COURSE.landingBonus + timeBonus;
+  run.phase = PHASE.FINISHED;
+  run.events.push('finish');
+  const grade =
+    run.score >= 15000 ? 'S — Island Ace' :
+    run.score >= 11500 ? 'A — Harbour Hero' :
+    run.score >= 8500 ? 'B — Bay Runner' :
+    run.score >= 5500 ? 'C — Sunday Pilot' : 'D — Still Afloat';
+  run.finishStats = {
+    where, timeBonus, grade,
+    time: run.time, score: run.score,
+    rings: run.ringsCleared, centreHits: run.centreHits,
+    bestCombo: run.bestCombo, topSpeedKnots: Math.round(run.topSpeed * 1.944),
+  };
+}
+
+function crash(run, reason) {
+  run.phase = PHASE.CRASHED;
+  run.crashReason = reason;
+  run.shake = 1;
+  run.events.push('crash');
+}
+
+/**
+ * Advance the run by dt seconds. `controls` is {pitch, roll, throttle, boost,
+ * brake} with pitch/roll in [-1, 1] (positive pitch = climb, positive roll =
+ * bank right) and throttle in [-1, 1] as a rate.
+ */
+export function updateFlight(run, controls, dt) {
+  run.messageTimer = Math.max(0, run.messageTimer - dt);
+  run.bannerTimer = Math.max(0, run.bannerTimer - dt);
+  run.shake = Math.max(0, run.shake - dt * 1.6);
+  for (const p of run.smoke) p.age += dt;
+  run.smoke = run.smoke.filter((p) => p.age < 2.6);
+  for (const p of run.spray) { p.age += dt; p.y += p.vy * dt; p.vy -= 22 * dt; }
+  run.spray = run.spray.filter((p) => p.age < 1.1);
+  if (run.phase !== PHASE.FLYING) return;
+
+  run.time += dt;
+  run.comboTimer = Math.max(0, run.comboTimer - dt);
+  if (run.comboTimer === 0) run.combo = 0;
+
+  // --- Controls shape the attitude; the attitude shapes the path. ---
+  run.throttle = clamp(run.throttle + controls.throttle * dt * 0.85, 0, 1);
+  const targetBank = controls.roll * FLIGHT.maxBank;
+  run.bank += clamp(targetBank - run.bank, -dt * 2.6, dt * 2.6);
+  const targetPitch = controls.pitch * FLIGHT.maxPitch;
+  run.pitch += clamp(targetPitch - run.pitch, -dt * FLIGHT.pitchRate * 2.2, dt * FLIGHT.pitchRate * 2.2);
+  if (Math.abs(controls.roll) < 0.04) run.bank *= Math.pow(0.4, dt); // wings level themselves
+
+  run.heading = wrapAngle(run.heading + Math.sin(run.bank) * FLIGHT.turnRate * dt * (58 / Math.max(run.speed, 30)));
+
+  // --- Speed: throttle and boost push, climbs and drag bleed. ---
+  const thrust = (run.throttle - 0.52) * FLIGHT.throttleAccel + (controls.boost ? FLIGHT.boostAccel : 0);
+  const drag = (run.speed - 52) * 0.16 + (controls.brake ? 26 : 0);
+  const climbCost = Math.sin(run.pitch) * FLIGHT.gravitySink * 3.4;
+  run.speed = clamp(run.speed + (thrust - drag - climbCost) * dt, 14, FLIGHT.maxSpeed);
+  run.topSpeed = Math.max(run.topSpeed, run.speed);
+  if (run.speed < 34 && !run.landed) run.events.push('stall');
+
+  const groundHere = heightAt(run.pos.x, run.pos.z);
+  const surfaceY = Math.max(groundHere, 0);
+  const wasAirborne = !run.landed;
+
+  if (run.landed) {
+    // Rolling / skimming: steering is gentle, throttle lifts her off again.
+    run.pitch *= Math.pow(0.02, dt);
+    run.bank *= Math.pow(0.02, dt);
+    run.heading = wrapAngle(run.heading + controls.roll * 0.35 * dt);
+    run.pos.x += Math.sin(run.heading) * run.speed * dt;
+    run.pos.z += Math.cos(run.heading) * run.speed * dt;
+    run.pos.y = Math.max(heightAt(run.pos.x, run.pos.z), 0) + 3.2;
+    run.verticalSpeed = 0;
+    if (run.landedOn === 'water' && run.speed > 12) spawnSpray(run, 3);
+    if (run.speed > 44 && controls.pitch > 0.25) {
+      run.landed = false;
+      run.pitch = 0.24;
+      say(run, 'Airborne again', 1.6);
+    }
+    return;
+  }
+
+  run.verticalSpeed = Math.sin(run.pitch) * run.speed - (run.speed < 36 ? (36 - run.speed) * 0.55 : 0);
+  run.pos.x += Math.sin(run.heading) * Math.cos(run.pitch) * run.speed * dt;
+  run.pos.z += Math.cos(run.heading) * Math.cos(run.pitch) * run.speed * dt;
+  run.pos.y += run.verticalSpeed * dt;
+  if (run.pos.y > FLIGHT.ceiling) { run.pos.y = FLIGHT.ceiling; run.pitch = Math.min(run.pitch, 0); }
+
+  // Wingtip smoke trail while boosting or pulling hard through a turn.
+  if (controls.boost || Math.abs(run.bank) > 0.62) {
+    const rx = Math.cos(run.heading);
+    const rz = -Math.sin(run.heading);
+    for (const sideSign of [-1, 1]) {
+      run.smoke.push({
+        x: run.pos.x + rx * sideSign * 11, y: run.pos.y - 0.5, z: run.pos.z + rz * sideSign * 11, age: 0,
+      });
+    }
+    if (run.smoke.length > 260) run.smoke.splice(0, run.smoke.length - 260);
+  }
+
+  checkRingPass(run);
+
+  // --- Touchdown, splashdown or crash. ---
+  if (run.pos.y <= surfaceY + 3.2 && run.verticalSpeed <= 2) {
+    const gentle = run.verticalSpeed > -11 && Math.abs(run.bank) < 0.34;
+    const onStrip = onRunway(run.pos.x, run.pos.z, 6) && groundHere > 2;
+    const onWater = groundHere <= 0.5;
+    if (gentle && (onStrip || onWater)) {
+      run.pos.y = surfaceY + 3.2;
+      run.landed = true;
+      run.landedOn = onStrip ? 'runway' : 'water';
+      run.events.push(onStrip ? 'touchdown' : 'splash');
+      if (onWater) spawnSpray(run, 26);
+      if (!nextRing(run)) { finishRun(run, onStrip ? 'Sunhaven Strip' : 'the bay'); return; }
+      say(run, onStrip ? 'Touchdown! Throttle up and pull back to take off' : 'Splashdown! She floats — throttle up to skim off', 3.4);
+    } else if (wasAirborne) {
+      crash(run, onWater ? 'You hit the water too hard — flare before touchdown.'
+        : onStrip ? 'Heavy arrival on the strip — wings level, gentle sink.'
+        : 'You flew into the island. The rings are the safe way round.');
+    }
+  }
+}
+
+function spawnSpray(run, count) {
+  for (let i = 0; i < count; i += 1) {
+    run.spray.push({
+      x: run.pos.x + (Math.random() - 0.5) * 14,
+      y: 1, z: run.pos.z + (Math.random() - 0.5) * 14,
+      vy: 6 + Math.random() * 9, age: Math.random() * 0.2,
+    });
+  }
+}
+
+/** Gentle autopilot used behind the title screen: a slow orbit of the island. */
+export function titleOrbit(run, time) {
+  const radius = 1980;
+  const angle = time * 0.045 - 0.9;
+  run.pos.x = Math.cos(angle) * radius;
+  run.pos.z = Math.sin(angle) * radius;
+  run.pos.y = 470 + Math.sin(time * 0.11) * 40;
+  run.heading = wrapAngle(Math.atan2(-Math.sin(angle), Math.cos(angle)) + Math.PI / 2 + Math.PI);
+  // Face along the orbit tangent.
+  const vx = -Math.sin(angle);
+  const vz = Math.cos(angle);
+  run.heading = Math.atan2(vx, vz);
+  run.bank = 0.42;
+  run.pitch = Math.cos(time * 0.11) * 0.05;
+  run.speed = 62;
+  run.throttle = 0.7;
+}

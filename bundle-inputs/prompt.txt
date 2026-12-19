@@ -1,0 +1,8 @@
+make.fun 바운티 best-flight-game-20261219-1200 빌드 시작해줘.
+
+- 오픈 2026-12-19 21:00 KST, 마감 2026-12-20 21:00 KST, 상금 $100, 참가비 없음(확인됨). 블라인드 라운드 12/20 03:00·09:00·15:00·21:00 KST.
+- 시작 전에 ~/workspace/makefun/오답노트.md와 makefun-playbook 스킬을 읽어줘. requirements API로 entry_fee.due와 requires_tool 다시 확인하고, 새 킷을 받아줘.
+- 어제 카드 게임 교훈: 첫 화면(커버)이 타이틀 화면이면 진다. 커버는 실제 플레이 중인 장면으로 — 비행 중 HUD, 점수, 진행 상태가 한눈에 보여야 해. 화면 잘림 금지.
+- gamedev-craft 스킬 4개(audit·visual-readability·onboarding·feedback)와 egm-review로 제출 전 리뷰해줘. 킷 체크 + presubmit 게이트 통과 후에만 제출하고, 리뷰 결과를 보고해줘.
+- 제출은 Phantom pin, repo URL은 .git 없이, GitHub About(설명·홈페이지 https://make.fun/bounty/best-flight-game-20261219-1200·토픽 makefun 포함) 먼저 설정해줘.
+- 라운드1(12/20 03:00) 결과 나오면 순위 확인해서 보고하고, 개선 여지가 있으면 다음 라운드 전에 재제출해줘. 최종 순위는 확정 후에만 보고해줘.
