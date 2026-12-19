@@ -1,6 +1,6 @@
 // Sunhaven Skimmer — entry point. Wires the world, flight model, renderer,
 // HUD, screens, input and synthesised audio into one requestAnimationFrame
-// loop. ?shot=cover|cockpit|runway|windfarm renders a fixed mid-flight scene
+// loop. ?shot=cover|cockpit|windfarm|runway renders a fixed mid-flight scene
 // (the screenshot frames); otherwise the title orbits the island until the
 // player takes off.
 
@@ -126,16 +126,30 @@ function frame(stamp) {
   const { W, H } = renderer.size();
   const view = { camera, time: clock };
   renderer.draw(run, world, view);
+  // HUD/screens are laid out for 1280x720; in a smaller window scale the
+  // whole overlay down (virtual size W/uiScale x H/uiScale) instead of
+  // letting its fixed-size panels overlap. At 1280x720 uiScale is 1 and
+  // rendering is unchanged.
+  const uiScale = Math.min(1, W / 1280, H / 720);
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(uiScale, uiScale);
+  const vW = W / uiScale;
+  const vH = H / uiScale;
   if (run.phase === PHASE.FLYING || shotTime !== null) {
-    hud.draw(W, H, run, view, (p) => renderer.projectWorld(p));
+    hud.draw(vW, vH, run, view, (p) => {
+      const projected = renderer.projectWorld(p);
+      return projected ? { ...projected, x: projected.x / uiScale, y: projected.y / uiScale } : null;
+    });
   }
   if (shotTime === null) {
-    if (run.phase === PHASE.TITLE) screens.drawTitle(W, H, clock);
-    else if (run.phase === PHASE.FINISHED) screens.drawFinished(W, H, run, clock);
-    else if (run.phase === PHASE.CRASHED) screens.drawCrashed(W, H, run, clock);
-    if (paused && run.phase === PHASE.FLYING) screens.drawPaused(W, H);
-    if (helpOpen) screens.drawHelp(W, H);
+    if (run.phase === PHASE.TITLE) screens.drawTitle(vW, vH, clock);
+    else if (run.phase === PHASE.FINISHED) screens.drawFinished(vW, vH, run, clock);
+    else if (run.phase === PHASE.CRASHED) screens.drawCrashed(vW, vH, run, clock);
+    if (paused && run.phase === PHASE.FLYING) screens.drawPaused(vW, vH);
+    if (helpOpen) screens.drawHelp(vW, vH);
   }
+  ctx.restore();
 
   // Keep the screen-reader status fresh without spamming it.
   statusTimer -= dt;

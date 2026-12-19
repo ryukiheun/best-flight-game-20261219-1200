@@ -1,4 +1,4 @@
-// Deterministic screenshot scenes (?shot=cover|cockpit|runway|windfarm). Each one
+// Deterministic screenshot scenes (?shot=cover|cockpit|windfarm|runway). Each one
 // poses the real game mid-flight — real terrain, real HUD, real scoring state —
 // at a fixed clock, so the same URL always renders the same frame. These are
 // the frames in screenshots/; nothing is composited or retouched.

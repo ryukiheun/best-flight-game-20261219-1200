@@ -55,6 +55,20 @@ export function createHud(canvas) {
     ctx.fillText(str, x, y);
   }
 
+  /** Centred label on a dark pill, so it reads over bright terrain/sky. */
+  function pillText(str, x, y, size, colour = '#ffffff', edge = PALETTE.ringNext) {
+    ctx.font = `800 ${size}px system-ui, sans-serif`;
+    const w = ctx.measureText(str).width + 26;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - size * 0.82, w, size * 1.64, size * 0.82);
+    ctx.fillStyle = 'rgba(4,20,36,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    text(str, x, y + 0.5, size, colour, 'center', 800);
+  }
+
   function drawCompass(W, run) {
     const w = Math.min(430, W * 0.4);
     const x = W / 2 - w / 2;
@@ -408,7 +422,7 @@ export function createHud(canvas) {
         ctx.lineWidth = 2;
         ctx.strokeRect(-8, -8, 16, 16);
         ctx.restore();
-        text(`SUNHAVEN STRIP · ${dist} m`, projected.x, projected.y - 58 + bob, 16, '#ffffff', 'center', 800);
+        pillText(`SUNHAVEN STRIP · ${dist} m`, projected.x, projected.y - 58 + bob, 16, '#ffffff', PALETTE.good);
       } else {
         drawArrow(W, H, relativeBearing(run, ISLAND.runway.x, ISLAND.runway.z), `SUNHAVEN STRIP · ${dist} m`);
       }
@@ -416,8 +430,12 @@ export function createHud(canvas) {
     }
     const projected = projectWorld ? projectWorld(ring) : null;
     const dist = Math.round(distanceToNext(run));
-    if (projected && projected.x > 70 && projected.x < W - 70 && projected.y > 90 && projected.y < H - 90) {
-      // Diamond marker + distance on the ring itself.
+    if (run.missedTimer > 0) {
+      // Just flew past it: a big pulsing turn-back arrow, wherever the ring is.
+      drawArrow(W, H, relativeBearing(run, ring.x, ring.z),
+        `MISSED — TURN BACK · ${dist} m`, true, time);
+    } else if (projected && projected.x > 70 && projected.x < W - 70 && projected.y > 90 && projected.y < H - 90) {
+      // Diamond marker + distance pill on the ring itself.
       const bob = Math.sin(time * 4) * 3;
       ctx.save();
       ctx.translate(projected.x, projected.y - 58 + bob);
@@ -428,34 +446,37 @@ export function createHud(canvas) {
       ctx.lineWidth = 2;
       ctx.strokeRect(-8, -8, 16, 16);
       ctx.restore();
-      text(`${dist} m`, projected.x, projected.y - 84 + bob, 17, '#ffffff', 'center', 800);
+      pillText(`${dist} m`, projected.x, projected.y - 88 + bob, 18);
     } else {
       drawArrow(W, H, relativeBearing(run, ring.x, ring.z), `${ring.label.toUpperCase()} · ${dist} m`);
     }
   }
 
-  function drawArrow(W, H, bearing, label) {
+  function drawArrow(W, H, bearing, label, emphasised = false, time = 0) {
     const cx = W / 2;
     const cy = H / 2;
     const radius = Math.min(W, H) * 0.31;
     const x = cx + Math.sin(bearing) * radius;
     const y = cy - Math.cos(bearing) * radius * 0.72;
+    const scale = emphasised ? 1.7 + Math.sin(time * 7) * 0.18 : 1;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(bearing);
+    ctx.scale(scale, scale);
     ctx.beginPath();
     ctx.moveTo(0, -19);
     ctx.lineTo(13, 12);
     ctx.lineTo(0, 5);
     ctx.lineTo(-13, 12);
     ctx.closePath();
-    ctx.fillStyle = PALETTE.ringNext;
+    ctx.fillStyle = emphasised ? PALETTE.danger : PALETTE.ringNext;
     ctx.fill();
-    ctx.strokeStyle = '#7a5200';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = emphasised ? '#ffffff' : '#7a5200';
+    ctx.lineWidth = emphasised ? 2.6 : 2;
     ctx.stroke();
     ctx.restore();
-    text(label, x, y + 34, 15, '#ffffff', 'center', 800);
+    pillText(label, x, y + (emphasised ? 52 : 34), emphasised ? 17 : 15,
+      '#ffffff', emphasised ? PALETTE.danger : PALETTE.ringNext);
   }
 
   function drawBanners(W, H, run, time) {
@@ -498,8 +519,11 @@ export function createHud(canvas) {
     drawScoreBlock(run);
     drawProgressBlock(W, run);
     const tapeH = Math.min(300, H * 0.42);
-    drawTape(16, H / 2 - tapeH / 2 + 30, tapeH, run.speed * 1.944, 20, 'SPEED', 'KNOTS', PALETTE.accent);
-    drawTape(W - 102, H / 2 - tapeH / 2 + 30, tapeH, run.pos.y * 3.281, 200, 'ALTITUDE', 'FEET', PALETTE.good);
+    // Keep both tapes clear of the minimap (top edge at H-233): the altitude
+    // tape's bottom labels used to slide underneath it.
+    const tapeY = Math.max(142, Math.min(H / 2 - tapeH / 2 + 30, H - 248 - tapeH));
+    drawTape(16, tapeY, tapeH, run.speed * 1.944, 20, 'SPEED', 'KNOTS', PALETTE.accent);
+    drawTape(W - 102, tapeY, tapeH, run.pos.y * 3.281, 200, 'ALTITUDE', 'FEET', PALETTE.good);
     if (view.camera === 'cockpit') {
       // Full-width instrument panel along the bottom.
       ctx.fillStyle = 'rgba(10,28,44,0.94)';
@@ -509,8 +533,11 @@ export function createHud(canvas) {
       drawInstruments(W / 2 - 198, H - 96, run, true);
       text('SUNHAVEN SKIMMER · SK-12', 26, H - 140, 15, PALETTE.hudDim, 'left', 800);
       text(`V/S ${run.verticalSpeed >= 0 ? '+' : ''}${Math.round(run.verticalSpeed * 197)} FT/MIN`, 26, H - 112, 15, '#ffffff', 'left', 700);
-      text(`HDG ${String(Math.round(headingDegrees(run))).padStart(3, '0')}°`, W - 26, H - 140, 15, PALETTE.hudDim, 'right', 800);
-      text(run.landed ? 'ON THE WATER' : 'AIRBORNE', W - 26, H - 112, 15, PALETTE.good, 'right', 700);
+      // Right-aligned clear of the minimap (its left edge is W-221), which
+      // used to cover these two lines.
+      text(`HDG ${String(Math.round(headingDegrees(run))).padStart(3, '0')}°`, W - 238, H - 140, 15, PALETTE.hudDim, 'right', 800);
+      text(run.landed ? (run.landedOn === 'runway' ? 'ON THE STRIP' : 'ON THE WATER') : 'AIRBORNE',
+        W - 238, H - 112, 15, PALETTE.good, 'right', 700);
     } else {
       panel(16, H - 150, 442, 134, 16);
       drawInstruments(72, H - 92, run, false);

@@ -74,7 +74,7 @@ export function createScreens(canvas) {
     text('Twelve gold rings around one bright island — then land her.', x + 40, y + 172, 18.5, PALETTE.hudInk, 'left', 600);
     const lines = [
       ['✈', 'Thread each gold ring — centre hits multiply the score'],
-      ['◎', 'Mouse steers · W/S throttle · Shift boost · C camera'],
+      ['◎', 'Mouse steers · W/S climb & dive · Shift boost · C camera'],
       ['⚓', 'She floats: gentle splashdowns are landings'],
       ['★', 'Clear all 12, land at Sunhaven Strip, earn the grade'],
     ];

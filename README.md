@@ -8,7 +8,7 @@
 
 A hand-rolled perspective renderer over Canvas 2D draws the whole island from one analytic heightfield: flat-shaded terrain with patchwork fields, a carved river, pine forest and palms, a harbour town with a church tower, sailboats, a rotating lighthouse beam, spinning wind turbines, drifting clouds and bird flocks — no libraries, no assets, no network requests. Chase and cockpit cameras (lit steam gauges, attitude ball, prop disc), a full HUD with speed/altitude tapes, compass strip, ring pips and a live island minimap, and fully synthesised WebAudio engine, wind and chimes.
 
-**Controls:** mouse steers (bank & climb), `A`/`D` or `←`/`→` bank, `↑`/`↓` pitch, `W`/`S` throttle, `Shift` boost, `Space` air brake, `C` chase/cockpit camera, `P` pause, `H` help, `M` mute, `R` restart.
+**Controls:** mouse steers (bank & climb), `A`/`D` or `←`/`→` bank, `W`/`↑` climb, `S`/`↓` dive, `+`/`−` throttle, `Shift` boost, `Space` air brake, `C` chase/cockpit camera, `P` pause, `H` help, `M` mute, `R` restart.
 
 ## Run it
 

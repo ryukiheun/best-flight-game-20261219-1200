@@ -183,11 +183,11 @@ export function createRenderer(canvas) {
   }
 
   /** Queue a thick world-space line segment. */
-  function segment(a, b, width, stroke, cap = 'round') {
+  function segment(a, b, width, stroke, cap = 'round', depthBias = 0) {
     const ca = toCam(a);
     const cb = toCam(b);
     if (ca.z < NEAR || cb.z < NEAR) return;
-    const depth = (ca.z + cb.z) / 2;
+    const depth = (ca.z + cb.z) / 2 + depthBias;
     if (depth > 4200) return;
     const sa = project(ca);
     const sb = project(cb);
@@ -564,7 +564,9 @@ export function createRenderer(canvas) {
       const right = { x: Math.cos(ring.face), y: 0, z: -Math.sin(ring.face) };
       const segments = 36;
       const colour = isNext ? PALETTE.ringNext : done ? PALETTE.ringDone : PALETTE.ringLater;
-      const tube = isNext ? 2.6 : 1.5;
+      // The next ring is the objective: a fat glowing gold tube that still
+      // reads as a ring at thumbnail size, over a wide soft halo.
+      const tube = isNext ? 4.6 : 1.5;
       let prev = null;
       for (let i = 0; i <= segments; i += 1) {
         const a = (i / segments) * Math.PI * 2;
@@ -573,21 +575,24 @@ export function createRenderer(canvas) {
           y: ring.y + Math.sin(a) * radius,
           z: ring.z + right.z * Math.cos(a) * radius,
         };
-        if (prev) segment(prev, p, tube, colour);
+        if (prev) {
+          if (isNext) segment(prev, p, 10.5, 'rgba(255,176,32,0.34)', 'round', 1.5);
+          segment(prev, p, tube, colour);
+        }
         prev = p;
       }
       if (isNext) {
-        // Glow ring just inside, chevrons pointing through, and a light pillar
+        // Bright inner rim, chevrons pointing through, and a light pillar
         // to the ground so the objective reads from anywhere.
         let prevInner = null;
         for (let i = 0; i <= segments; i += 1) {
           const a = (i / segments) * Math.PI * 2;
           const p = {
-            x: ring.x + right.x * Math.cos(a) * radius * 0.9,
-            y: ring.y + Math.sin(a) * radius * 0.9,
-            z: ring.z + right.z * Math.cos(a) * radius * 0.9,
+            x: ring.x + right.x * Math.cos(a) * radius * 0.88,
+            y: ring.y + Math.sin(a) * radius * 0.88,
+            z: ring.z + right.z * Math.cos(a) * radius * 0.88,
           };
-          if (prevInner) segment(prevInner, p, 1.1, 'rgba(255,240,170,0.85)');
+          if (prevInner) segment(prevInner, p, 1.9, 'rgba(255,246,196,0.95)');
           prevInner = p;
         }
         const groundY = Math.max(heightAt(ring.x, ring.z), 0);
@@ -616,6 +621,18 @@ export function createRenderer(canvas) {
     }
     for (const p of run.spray) {
       disc(p, 1.8, 'rgba(240,252,255,0.9)');
+    }
+    // Ring-pass celebration: an expanding flash disc plus gold sparks,
+    // both bigger on a centre hit.
+    for (const f of run.flashes) {
+      const t = f.age / 0.55;
+      const maxR = f.centre ? 30 : 21;
+      disc(f, 5 + (maxR - 5) * t, `rgba(255,214,80,${0.15 * (1 - t)})`, -2);
+      disc(f, 3 + (maxR * 0.5 - 3) * t, `rgba(255,248,214,${0.22 * (1 - t)})`, -3);
+    }
+    for (const p of run.burst) {
+      const t = p.age / p.life;
+      disc(p, p.size * (1 - t * 0.5), `rgba(255,${Math.round(196 - t * 40)},48,${0.95 * (1 - t)})`, -1);
     }
   }
 

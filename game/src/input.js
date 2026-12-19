@@ -1,5 +1,6 @@
 // Keyboard + mouse controls. Mouse position relative to the screen centre
-// steers (right = bank right, up = climb); keys add on top. One-shot actions
+// steers (right = bank right, up = climb); keys add on top and agree with
+// the mouse (W / ArrowUp climbs, S / ArrowDown dives). One-shot actions
 // (start, pause, camera…) are queued for the main loop to consume.
 
 import { clamp } from './random.js';
@@ -43,8 +44,8 @@ export function createInput(canvas) {
       let pitch = 0;
       if (held('KeyA', 'ArrowLeft')) roll -= 1;
       if (held('KeyD', 'ArrowRight')) roll += 1;
-      if (held('ArrowUp')) pitch -= 1;      // push the nose down
-      if (held('ArrowDown')) pitch += 1;    // pull back to climb
+      if (held('KeyW', 'ArrowUp')) pitch += 1;    // climb, same sense as mouse up
+      if (held('KeyS', 'ArrowDown')) pitch -= 1;  // dive, same sense as mouse down
       if (mouse.active && roll === 0) {
         const dead = 0.08;
         roll = Math.abs(mouse.x) < dead ? 0 : clamp((mouse.x - Math.sign(mouse.x) * dead) * 1.5, -1, 1);
@@ -54,8 +55,8 @@ export function createInput(canvas) {
         pitch = Math.abs(mouse.y) < dead ? 0 : clamp((-mouse.y - Math.sign(-mouse.y) * dead) * 1.35, -1, 1);
       }
       let throttle = 0;
-      if (held('KeyW')) throttle += 1;
-      if (held('KeyS')) throttle -= 1;
+      if (held('Equal', 'NumpadAdd')) throttle += 1;
+      if (held('Minus', 'NumpadSubtract')) throttle -= 1;
       return {
         roll: clamp(roll, -1, 1),
         pitch: clamp(pitch, -1, 1),

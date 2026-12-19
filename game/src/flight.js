@@ -37,8 +37,11 @@ export function createRun() {
     finishStats: null,
     events: [],            // 'ring' | 'centre' | 'crash' | 'splash' | 'touchdown' | 'finish' | 'stall'
     prevRingSide: null,
+    missedTimer: 0,        // >0 just after flying past a ring without threading it
     smoke: [],             // wingtip trail particles {x,y,z,age}
     spray: [],             // water spray particles
+    burst: [],             // ring-pass celebration particles {x,y,z,vx,vy,vz,age,life,size}
+    flashes: [],           // expanding ring-pass flash discs {x,y,z,age,centre}
     shake: 0,
   };
 }
@@ -96,6 +99,8 @@ function clearRing(run, offsetRatio) {
   );
   addScore(run, points, centre ? `CENTRE HIT · ${ring.label}` : `RING CLEAR · ${ring.label}`);
   run.events.push(centre ? 'centre' : 'ring');
+  run.missedTimer = 0;
+  spawnRingBurst(run, ring, centre);
   run.ringIndex += 1;
   run.prevRingSide = null;
   const next = nextRing(run);
@@ -121,9 +126,37 @@ function checkRingPass(run) {
     const vertical = run.pos.y - ring.y;
     const offset = Math.hypot(lateral, vertical);
     if (offset <= COURSE.ringRadius) clearRing(run, offset / COURSE.ringRadius);
-    else if (offset <= COURSE.ringRadius * 1.7) say(run, 'So close — thread the gold ring itself', 2.2);
+    else if (offset <= COURSE.ringRadius * 3) {
+      // Crossed the ring's plane beside/above/below it: a clear miss, not a
+      // silent fly-past. (Farther out than 3 radii the plane is just sky.)
+      run.missedTimer = 4;
+      say(run, 'MISSED — turn back and thread the gold ring', 3);
+    }
   }
   run.prevRingSide = side;
+}
+
+/** Gold burst + expanding flash where the ring was threaded; bigger centred. */
+function spawnRingBurst(run, ring, centre) {
+  const rx = Math.cos(ring.face);
+  const rz = -Math.sin(ring.face);
+  const count = centre ? 110 : 60;
+  const speed = centre ? 34 : 24;
+  for (let i = 0; i < count; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const v = speed * (0.35 + Math.random() * 0.85);
+    run.burst.push({
+      x: ring.x, y: ring.y, z: ring.z,
+      vx: rx * Math.cos(a) * v + Math.sin(ring.face) * 9,
+      vy: Math.sin(a) * v,
+      vz: rz * Math.cos(a) * v + Math.cos(ring.face) * 9,
+      age: 0,
+      life: 0.85 + Math.random() * 0.7,
+      size: (centre ? 0.38 : 0.3) * (0.6 + Math.random() * 0.9),
+    });
+  }
+  if (run.burst.length > 320) run.burst.splice(0, run.burst.length - 320);
+  run.flashes.push({ x: ring.x, y: ring.y, z: ring.z, age: 0, centre });
 }
 
 function finishRun(run, where) {
@@ -159,11 +192,22 @@ function crash(run, reason) {
 export function updateFlight(run, controls, dt) {
   run.messageTimer = Math.max(0, run.messageTimer - dt);
   run.bannerTimer = Math.max(0, run.bannerTimer - dt);
+  run.missedTimer = Math.max(0, run.missedTimer - dt);
   run.shake = Math.max(0, run.shake - dt * 1.6);
   for (const p of run.smoke) p.age += dt;
   run.smoke = run.smoke.filter((p) => p.age < 2.6);
   for (const p of run.spray) { p.age += dt; p.y += p.vy * dt; p.vy -= 22 * dt; }
   run.spray = run.spray.filter((p) => p.age < 1.1);
+  for (const p of run.burst) {
+    p.age += dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.vy -= 14 * dt;
+    const drag = Math.pow(0.35, dt);
+    p.vx *= drag; p.vy *= drag; p.vz *= drag;
+  }
+  run.burst = run.burst.filter((p) => p.age < p.life);
+  for (const f of run.flashes) f.age += dt;
+  run.flashes = run.flashes.filter((f) => f.age < 0.55);
   if (run.phase !== PHASE.FLYING) return;
 
   run.time += dt;
@@ -187,10 +231,6 @@ export function updateFlight(run, controls, dt) {
   run.speed = clamp(run.speed + (thrust - drag - climbCost) * dt, 14, FLIGHT.maxSpeed);
   run.topSpeed = Math.max(run.topSpeed, run.speed);
   if (run.speed < 34 && !run.landed) run.events.push('stall');
-
-  const groundHere = heightAt(run.pos.x, run.pos.z);
-  const surfaceY = Math.max(groundHere, 0);
-  const wasAirborne = !run.landed;
 
   if (run.landed) {
     // Rolling / skimming: steering is gentle, throttle lifts her off again.
@@ -231,8 +271,14 @@ export function updateFlight(run, controls, dt) {
   checkRingPass(run);
 
   // --- Touchdown, splashdown or crash. ---
-  if (run.pos.y <= surfaceY + 3.2 && run.verticalSpeed <= 2) {
-    const gentle = run.verticalSpeed > -11 && Math.abs(run.bank) < 0.34;
+  // The surface is sampled at the post-move position: sampling before the
+  // move (or only while descending) let a fast climb tunnel through a
+  // mountainside that rose into the flight path during the step.
+  const groundHere = heightAt(run.pos.x, run.pos.z);
+  const surfaceY = Math.max(groundHere, 0);
+  const buried = run.pos.y < surfaceY + 1;
+  if (buried || (run.pos.y <= surfaceY + 3.2 && run.verticalSpeed <= 2)) {
+    const gentle = !buried && run.verticalSpeed > -11 && Math.abs(run.bank) < 0.34;
     const onStrip = onRunway(run.pos.x, run.pos.z, 6) && groundHere > 2;
     const onWater = groundHere <= 0.5;
     if (gentle && (onStrip || onWater)) {
@@ -242,8 +288,8 @@ export function updateFlight(run, controls, dt) {
       run.events.push(onStrip ? 'touchdown' : 'splash');
       if (onWater) spawnSpray(run, 26);
       if (!nextRing(run)) { finishRun(run, onStrip ? 'Sunhaven Strip' : 'the bay'); return; }
-      say(run, onStrip ? 'Touchdown! Throttle up and pull back to take off' : 'Splashdown! She floats — throttle up to skim off', 3.4);
-    } else if (wasAirborne) {
+      say(run, onStrip ? 'Touchdown! Throttle up (+) and climb (W) to take off' : 'Splashdown! She floats — throttle up (+) to skim off', 3.4);
+    } else {
       crash(run, onWater ? 'You hit the water too hard — flare before touchdown.'
         : onStrip ? 'Heavy arrival on the strip — wings level, gentle sink.'
         : 'You flew into the island. The rings are the safe way round.');

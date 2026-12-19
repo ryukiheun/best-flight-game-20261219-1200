@@ -76,8 +76,8 @@ export const PALETTE = {
 export const KEYS_HELP = [
   ['Mouse', 'steer (move to bank & climb)'],
   ['A / D or ← →', 'bank left / right'],
-  ['↑ / ↓', 'nose down / up'],
-  ['W / S', 'throttle up / down'],
+  ['W / S or ↑ ↓', 'climb / dive'],
+  ['+ / −', 'throttle up / down'],
   ['Shift', 'boost'],
   ['Space', 'air brake'],
   ['C', 'chase / cockpit camera'],

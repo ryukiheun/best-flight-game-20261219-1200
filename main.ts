@@ -6,7 +6,7 @@
 // bright island: 12 gold rings past the harbour, lighthouse, wind farm and Mount Cinder, then a
 // landing on Sunhaven Strip or a splashdown in the bay. Chase and cockpit cameras, full flight
 // HUD, synthesised WebAudio. Screenshots: 1-cover (banking over Sunhaven toward ring 4),
-// 2-cockpit (lit gauges toward Lighthouse Point), 3-runway (final approach), 4-windfarm (turbines below Mount Cinder).
+// 2-cockpit (lit gauges toward Lighthouse Point), 3-windfarm (turbines below Mount Cinder), 4-runway (final approach).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
